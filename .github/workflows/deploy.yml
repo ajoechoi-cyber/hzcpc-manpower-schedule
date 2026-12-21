@@ -1,0 +1,54 @@
+name: Deploy HZCPC Schedule
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */2 * * *'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch latest schedule data
+        run: |
+          set -e
+          mkdir -p _site
+          SRC='https://plating-manpower-schedule.app.workbuddy.host'
+          curl -fsSL --retry 3 -A 'Mozilla/5.0' "$SRC/?sharecode=UF6NRI6SGY&shareId=d386f55d67ea4196ae5959e6173e8db1" -o _site/index.html
+          curl -fsSL --retry 3 -A 'Mozilla/5.0' "$SRC/chart.umd.min.js?sharecode=UF6NRI6SGY" -o _site/chart.umd.min.js
+          curl -fsSL --retry 3 -A 'Mozilla/5.0' "$SRC/qrcode.min.js?sharecode=UF6NRI6SGY" -o _site/qrcode.min.js
+          python3 - <<'PY'
+          import re
+          p = '_site/index.html'
+          s = open(p, encoding='utf-8').read()
+          s = re.sub(r'window\.__SCHEDULE_PUBLIC_URL__="[^"]*"', 'window.__SCHEDULE_PUBLIC_URL__="https://ajoechoi-cyber.github.io/hzcpc-manpower-schedule/"', s)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('size', len(s), 'overview', 'overviewPanel' in s)
+          assert 'overviewPanel' in s
+          assert 'workbuddy' not in s.lower() and 'doubao' not in s.lower()
+          PY
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
